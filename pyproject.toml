@@ -1,0 +1,49 @@
+[project]
+name = "karaokestaar"
+version = "0.1.0"
+description = "Local, private karaoke video generator: stem separation, word-level lyric alignment, ASS + FFmpeg rendering"
+authors = [{ name = "Duy DANG" }]
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "torch==2.8.*",
+    "torchaudio==2.8.*",
+    "torchvision==0.23.*",
+    "whisperx==3.8.6",
+    "audio-separator[cpu]==0.49.1",
+    "nvidia-ml-py>=12",
+    "soundfile>=0.12",
+]
+
+[project.scripts]
+karaokestaar = "karaokestaar.cli:main"
+karaoke = "karaokestaar.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/karaokestaar"]
+
+[tool.uv]
+environments = [
+    "sys_platform == 'win32' and platform_machine == 'AMD64'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+
+# PyTorch CUDA 12.6 (compatible RTX 2070 / Turing sm_75)
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu126" }
+torchaudio = { index = "pytorch-cu126" }
+torchvision = { index = "pytorch-cu126" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

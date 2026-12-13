@@ -1,0 +1,43 @@
+# Environnement et caches
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Jamais dans le dépôt : contenus musicaux, modèles, résultats (voir docs/TIERS-ET-DROITS.md)
+*.mp3
+*.wav
+*.flac
+*.ogg
+*.oga
+*.opus
+*.m4a
+*.aac
+*.wma
+*.mp4
+*.mkv
+*.ass
+*.sync.json
+*.ckpt
+*.pth
+*.pt
+*.onnx
+*.bin
+*.safetensors
+work/
+models/
+entree/
+sortie/
+travail/
+modeles/
+
+# Configuration et outils personnels (chemins de la machine)
+config/local.toml
+tests/*.local.toml
+uv-env.ps1
+*.log
+.env
+.env.*
+*.lrc
+*.txt
+!requirements*.txt

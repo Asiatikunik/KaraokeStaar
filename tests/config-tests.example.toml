@@ -1,0 +1,6 @@
+# Surcharge pour les tests d'intégration manuels (n'écrit pas dans tes dossiers réels).
+# Copie en tests/config-tests.local.toml puis :  karaoke --config tests/config-tests.local.toml run
+[chemins]
+entree  = "~/KaraokeStaar/tests-audio/lot"
+sortie  = "~/KaraokeStaar/tests-audio/sortie"
+travail = "~/KaraokeStaar/tests-audio/travail"

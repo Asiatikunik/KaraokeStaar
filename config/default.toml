@@ -1,0 +1,102 @@
+# Configuration par défaut de KaraokeStaar (versionnée, sans chemin personnel).
+# Tes chemins personnels vont dans config/local.toml (non versionné), voir config/local.example.toml.
+# Chaque chanson peut surcharger une partie de ces réglages avec un fichier
+# <nom>.toml placé à côté du fichier audio (voir docs/UTILISATION.md).
+
+[chemins]
+# « ~ » = dossier personnel. À personnaliser dans config/local.toml.
+entree  = "~/KaraokeStaar/entree"    # dépose ici tes chansons (+ paroles .txt facultatives)
+sortie  = "~/KaraokeStaar/sortie"    # vidéos et rapports
+travail = "~/KaraokeStaar/travail"   # fichiers intermédiaires (cache)
+modeles = "~/KaraokeStaar/modeles"   # modèles IA téléchargés
+ffmpeg  = ""                         # dossier contenant ffmpeg ; vide = FFmpeg du PATH
+
+[general]
+langue = "fr"            # langue des paroles (fr, en, ...)
+hors_ligne = true        # aucun accès réseau pendant 'karaoke run' (modèles préparés par 'karaoke modeles')
+
+[separation]
+# Passe 1 : morceau -> instrumentale + toutes les voix (BS-RoFormer, meilleur score public)
+modele_instrumental = "model_bs_roformer_ep_317_sdr_12.9755.ckpt"
+# Passe 2 : toutes les voix -> voix principale + chœurs (harmonies, doublages, ad-libs)
+choeurs = true
+modele_choeurs = "mel_band_roformer_karaoke_gabox.ckpt"
+# Au-delà de cette part de la voix classée en chœurs, la séparation est jugée douteuse
+# et les chœurs sont coupés par sécurité (voir [mixage] forcer_choeurs).
+seuil_choeurs = 0.5
+segment_size = 256       # baisser (ex. 128) si la mémoire GPU manque
+# Calcul en demi-précision (float16) : 2,2x plus rapide sur la RTX 2070, écart mesuré
+# de 76 dB avec le calcul float32 (inaudible). Mettre false en cas de souci.
+demi_precision = true
+
+[transcription]
+# Utilisé seulement quand aucun fichier de paroles n'est fourni.
+modele_whisper = "large-v3"
+batch_size = 8           # baisser à 4 si la mémoire GPU manque
+compute_type = "float16"
+
+[alignement]
+# Modèle wav2vec2 d'alignement ; vide = modèle par défaut de WhisperX pour la langue.
+modele = ""
+# Prolongation maximale d'un mot vers le suivant (secondes) pour un remplissage fluide.
+prolongation_mot = 0.35
+
+[mixage]
+# Volume de chaque piste dans la vidéo (1.0 = niveau d'origine, 0 = coupé, 1.5 = +3,5 dB).
+# Modifiable à tout moment : seul le mélange est refait, aucun modèle IA n'est relancé.
+instrumental = 1.0
+choeurs = 1.0            # chœurs, harmonies, doublages, ad-libs conservés par défaut
+voix_principale = 0.0    # 0 = karaoké ; 0.15 = voix guide très discrète sur tout le morceau
+forcer_choeurs = false   # true = garder les chœurs même si la séparation semble douteuse
+
+[assistance]
+# Voix principale d'origine rejouée doucement sur certains passages, avec fondus,
+# pour aider à trouver la note sans chanter à la place du chanteur.
+volume = 0.35            # niveau de la voix guide pendant un passage
+fondu = 0.3              # durée des fondus d'entrée et de sortie (s)
+passages = []            # choix manuel, ex. ["1:02-1:06", "2:10.5-2:14"]
+auto = []                # automatique d'après les horaires : "entrees", "fins_de_phrase", "notes_longues"
+
+[analyse]
+active = true            # estime la tonalité et la tessiture de la voix (indicatif)
+
+[transposition]
+# Versions produites par défaut. Éléments possibles :
+#   "original", un nombre de demi-tons (-6 à +6), ou le nom d'un preset ci-dessous.
+versions = ["original"]
+qualite = "quality"      # rubberband : "quality" (meilleur) ou "speed"
+formants = "shifted"     # "shifted" (naturel pour la musique) ou "preserved"
+
+[transposition.presets]
+# Aucun décalage universel : règle ces valeurs PAR CHANSON (fichier <nom>.toml)
+# en t'aidant de l'analyse (sortie/<nom>/<nom>.analyse.txt) et de 'karaoke apercu'.
+# Exemple : "Tông Nam" = 0   et   "Tông Nữ" = 5
+
+[style]
+police = "Arial"
+taille = 78
+gras = true
+couleur_texte = "#FFFFFF"      # paroles pas encore chantées
+couleur_chantee = "#FFD400"    # remplissage progressif
+couleur_contour = "#000000"
+contour = 4
+ombre = 2
+fond = "#000000"               # couleur "#RRGGBB" ou chemin d'une image
+max_caracteres = 42            # au-delà, une ligne est coupée en deux pour l'affichage
+anticipation_max = 8.0         # une phrase s'affiche au plus tôt N s avant d'être chantée
+maintien = 0.6                 # une phrase reste visible N s après sa fin
+seuil_decompte = 4.0           # silence (s) au-delà duquel on affiche un décompte
+afficher_titre = true
+afficher_ton = true            # rappelle la transposition dans un coin de l'image
+
+[video]
+largeur = 1920
+hauteur = 1080
+ips = 30
+encodeur = "auto"              # "auto" (NVENC si disponible), "h264_nvenc" ou "libx264"
+qualite = 21                   # plus bas = meilleure qualité (CQ/CRF)
+audio_debit = "320k"
+
+[apercu]
+debut = -1                     # -1 = commence 2 s avant la première phrase chantée
+duree = 20

@@ -1,0 +1,8 @@
+# Copie ce fichier en config/local.toml (non versionné) et adapte les chemins.
+# Exemple : données et modèles sur un disque de grande capacité.
+[chemins]
+entree  = "D:/KaraokeStaar/entree"
+sortie  = "D:/KaraokeStaar/sortie"
+travail = "D:/KaraokeStaar/travail"
+modeles = "D:/KaraokeStaar/modeles"
+ffmpeg  = "D:/KaraokeStaar/tools/ffmpeg/bin"   # ou "" si ffmpeg est dans le PATH
