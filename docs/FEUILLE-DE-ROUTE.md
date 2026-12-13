@@ -62,6 +62,10 @@ Ces points de contrôle sont facultatifs : un lot tourne sans intervention, et c
 ### P2 (ne pas commencer avant la validation de P0 et P1)
 - Détection des accords, avec édition manuelle et export (texte, MIDI). Aucune hypothèse du type « quatre accords » : la détection suivra la chanson réelle. Les progressions courantes comme I-V-vi-IV serviront seulement d'aide à la correction.
 - Arrangements et variantes instrumentales (piano, acoustique, ballade).
+- **Arrangement Lab** (backlog). Chaîne : import (fichier local, ou yt-dlp sur une source autorisée), séparation, tempo, tonalité et accords, MIDI, accompagnement par instruments virtuels gratuits (FluidSynth + SoundFont sous licence compatible), puis réutilisation des paroles synchronisées.
+  - Variantes visées : piano, guitare acoustique, piano + cordes, lo-fi, EDM, personnalisée.
+  - Toujours sur des extraits de 30 s avant un rendu complet, avec notation humaine (fidélité, qualité sonore, facilité à chanter, plaisir, originalité). On ne garde que les variantes validées à l'écoute.
+  - Les POC piano et guitare (13/12) et yt-dlp tournent dans un labo séparé, hors de ce dépôt. Résultats : les accords et le tempo sont fiables sur l'extrait testé ; le MIDI brut et l'arrangement sont encore mécaniques. Rien ne sera étendu avant la validation à l'écoute.
 - Éditeur graphique des paroles, horaires et accords ; gestion avancée du multilingue par section.
 
 ### P3 et P4
