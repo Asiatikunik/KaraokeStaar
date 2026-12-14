@@ -1,6 +1,6 @@
 [project]
 name = "karaokestaar"
-version = "0.1.0"
+version = "0.1.0a1"
 description = "Local, private karaoke video generator: stem separation, word-level lyric alignment, ASS + FFmpeg rendering"
 authors = [{ name = "Duy DANG" }]
 license = "MIT"

@@ -10,7 +10,7 @@ La pile complète installée par `uv sync` comprend du code et des modèles **no
 
 ## Ce qui a été validé, et ce qui ne l'a pas été
 
-Un audit indépendant du code du candidat `ca6f148` (14/12/2026) a constaté : 50 tests réussis, aucun ignoré ; sondes de cache et de chargement rejouées ; cinq vidéos existantes intégralement décodées. Les changements faits ensuite pour cette alpha ne portent que sur la documentation et les commentaires.
+Un audit indépendant du code du candidat `ca6f148` (14/12/2026) a constaté : 50 tests réussis, aucun ignoré ; sondes de cache et de chargement rejouées ; cinq vidéos existantes intégralement décodées. Les changements faits ensuite pour cette alpha portent sur la documentation, les commentaires et le numéro de version.
 
 **Non validés** :
 - l'installation complète sur une machine vierge ;
@@ -41,6 +41,13 @@ Les durées de traitement varient fortement d'un passage à l'autre. Les mesures
 ### Installation
 
 Seul le parcours « clone du dépôt puis `uv sync` » est pris en charge. Une wheel installée seule ne trouve pas la configuration livrée avec les sources.
+
+### Fichiers et cache
+
+- Le cache fait confiance au dossier de travail : **ne pas lancer deux lots en même temps** sur le même dossier de travail. Les écritures sont atomiques, mais pas synchronisées sur le disque : une coupure de courant n'est pas couverte.
+- Les fichiers de configuration (`.toml`) sont considérés de confiance : ils choisissent des chemins et le programme FFmpeg lancé. Ne pas utiliser un `.toml` de provenance inconnue.
+- Deux fichiers audio de même nom (`chanson.mp3` et `chanson.wav`) sont refusés tous les deux : en renommer un.
+- Changer les polices installées sur le système ne provoque pas de nouveau rendu.
 
 ### Résultat
 
