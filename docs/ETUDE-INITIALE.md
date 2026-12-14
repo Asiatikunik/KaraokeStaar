@@ -5,21 +5,9 @@ Légende : **[V]** vérifié (machine ou source lue), **[H]** hypothèse à conf
 
 ---
 
-## 1. Environnement constaté (lecture seule)
+## 1. Environnement de référence
 
-| Élément | Constat | Conséquence |
-|---|---|---|
-| CPU | i7-10700K, 8 cœurs / 16 threads [V] | Rendu FFmpeg CPU correct |
-| RAM | 32 Go [V] | Largement suffisant |
-| GPU | RTX 2070, 8 Go VRAM, compute 7.5, pilote 610.88 [V] | CUDA OK ; FP16 OK ; pas de BF16 natif ; NVENC (Turing) disponible |
-| CUDA toolkit | `nvcc` absent [V] | Pas nécessaire : les roues PyTorch embarquent CUDA |
-| Disques | C: 211 Go libres, F: 1,7 To libres [V] | Mettre caches de modèles et dossiers de travail sur F: (à décider) |
-| Python | 3.13 système ; un CPython 3.11 géré par uv dans un autre projet local [V] | Créer un environnement **dédié** (3.11 ou 3.12) ; ne pas réutiliser celui d'un autre projet |
-| Bibliothèques existantes | `outils/voix/.venv` : torch 2.6.0+cu124, torchaudio, librosa, transformers [V] | Preuve que torch CUDA fonctionne sur cette machine ; ne pas le modifier |
-| FFmpeg | absent du PATH ; un binaire embarqué par Remotion dans un autre projet local [V] | Ce binaire est probablement compilé sans libass [H] → prévoir un FFmpeg complet (build gyan.dev « full ») |
-| Node / Remotion | Node 26 ; Remotion utilisé dans un autre projet local [V] | Savoir-faire réutilisable plus tard, pas nécessaire au MVP |
-| Docker / WSL | présents [V] | Non nécessaires ; le natif Windows suffit |
-| `uv` | absent du PATH [V] | Gestionnaire d'environnement recommandé (léger) |
+Machine de développement : Windows 11, GPU NVIDIA RTX 2070 8 Go (Turing : CUDA et FP16 utilisables, pas de BF16 natif, encodeur NVENC), 32 Go de RAM. Les roues PyTorch embarquent CUDA : aucun toolkit CUDA séparé n'est nécessaire. FFmpeg doit être un build complet (libass et Rubber Band), installé à part. L'inventaire détaillé du poste de l'auteur (disques, autres projets, versions de pilotes) a été retiré de la version publiée de ce document.
 
 ---
 
@@ -69,7 +57,7 @@ Légende : **[V]** vérifié (machine ou source lue), **[H]** hypothèse à conf
 | Solution | Points forts | Limites |
 |---|---|---|
 | **FFmpeg + ASS (libass)** | Balises `\kf` = **remplissage progressif natif** blanc→jaune, mot par mot ; rendu en une commande ; NVENC possible ; aucun runtime JS | Animations limitées (suffisant pour le style demandé) ; nécessite un FFmpeg avec libass |
-| Remotion | Animations libres en React, déjà maîtrisé dans un autre projet | Lourd (Chromium), lent en 1080p long, **licence payante pour entreprises > 3 personnes** [V à reconfirmer] |
+| Remotion | Animations libres en React, déjà connu de l'auteur | Lourd (Chromium), lent en 1080p long, **licence payante pour entreprises > 3 personnes** [V à reconfirmer] |
 
 **Choix** : ASS + FFmpeg pour le MVP. Remotion seulement si un besoin visuel le justifie plus tard.
 
@@ -130,7 +118,7 @@ flowchart TD
 | 8 Go VRAM insuffisants pour large-v3 + alignement large | Faible–moyenne | Moyen | int8_float16, déchargement entre étapes, découpage |
 | FFmpeg sans libass | Moyenne | Faible | Build FFmpeg complet dédié |
 | Licences des poids (MMS CC-BY-NC, modèles UVR communautaires) | Moyenne | Moyen si publication | Registre des modèles avec leur licence |
-| Téléchargements de modèles volumineux (≈5–10 Go) | Certaine | Faible | Cache sur F:, une seule fois |
+| Téléchargements de modèles volumineux (≈5–10 Go) | Certaine | Faible | Cache sur un disque de données, une seule fois |
 
 ---
 
@@ -185,7 +173,7 @@ KaraokeAI/
     fixtures/               # audio libre de droits + paroles + référence annotée
   docs/                     # cette étude, décisions (ADR)
   work/                     # ignoré par git : fichiers intermédiaires
-  models/                   # ignoré par git (ou cache sur F:)
+  models/                   # ignoré par git (ou dossier de modèles configuré)
 ```
 
 Fichiers de test : acapellas et pistes sous Creative Commons (ccMixter par exemple), dont on peut annoter la référence ; jamais de musique téléchargée sans autorisation.

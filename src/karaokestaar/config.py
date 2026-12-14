@@ -64,9 +64,10 @@ def config_chanson(cfg: dict, reglages: dict) -> dict:
 def preparer_environnement(cfg: dict, hors_ligne: bool | None = None) -> None:
     """Fixe les variables d'environnement AVANT tout import de torch/whisperx.
 
-    - Tous les caches de modèles vont dans [chemins].modeles (F:).
+    - Tous les caches de modèles vont dans [chemins].modeles.
     - Télémétrie désactivée (pyannote, Hugging Face).
-    - Mode hors ligne : aucune requête réseau pendant le traitement.
+    - Mode hors ligne : Hugging Face en local seulement ; les autres accès réseau sont
+      refusés par outils.interdire_reseau pendant le traitement (voir pipeline.traiter).
     """
     modeles = Path(cfg["chemins"]["modeles"])
     for sous in ("hf", "torch", "nltk", "separation"):

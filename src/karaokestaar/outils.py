@@ -32,6 +32,97 @@ def cle(*parties) -> str:
     return hashlib.sha256(brut.encode("utf-8")).hexdigest()[:12]
 
 
+_EMPREINTES: dict = {}
+
+
+def empreinte_memorisee(chemin: Path, registre: Path | None = None) -> str:
+    """SHA-256 d'un gros fichier (poids d'un modèle), recalculé seulement si sa taille ou sa
+    date de modification change. `registre` : fichier JSON qui garde les empreintes entre
+    deux lancements (évite de relire 1,5 Go de poids à chaque commande)."""
+    chemin = Path(chemin)
+    st = chemin.stat()
+    signature = f"{chemin.resolve()}|{st.st_size}|{st.st_mtime_ns}"
+    if signature in _EMPREINTES:
+        return _EMPREINTES[signature]
+    connues = {}
+    if registre and registre.exists():
+        try:
+            connues = lire_json(registre)
+        except (OSError, ValueError):
+            connues = {}
+    if signature not in connues:
+        connues[signature] = empreinte_fichier(chemin)
+        if registre:
+            ecrire_json(registre, connues)
+    _EMPREINTES[signature] = connues[signature]
+    return connues[signature]
+
+
+# --- Garde réseau (mode hors ligne) -------------------------------------------
+# Les variables HF_HUB_OFFLINE / TRANSFORMERS_OFFLINE ne concernent que Hugging Face :
+# audio-separator, torchaudio (torch.hub) et NLTK savent aussi télécharger. En mode hors
+# ligne, socket.getaddrinfo, socket.connect et connect_ex vers une cible non locale lèvent
+# AccesReseauRefuse avant qu'un paquet ne parte. Non couverts : gethostbyname, UDP sans
+# connexion (sendto), proxy local (127.0.0.1) et sockets ouverts par une bibliothèque
+# native. Ce n'est pas un pare-feu (voir README, « Offline mode »).
+
+class AccesReseauRefuse(Exception):
+    """Accès réseau refusé en mode hors ligne.
+
+    Hérite d'Exception, pas d'OSError ni de RuntimeError : les bibliothèques qui
+    rattrapent ces erreurs pour essayer une autre adresse ne peuvent pas l'avaler.
+    """
+
+
+_LOCAUX = {None, "", "localhost", "127.0.0.1", "::1"}
+
+
+def _est_local(hote) -> bool:
+    if isinstance(hote, bytes):
+        hote = hote.decode("ascii", "replace")
+    return hote in _LOCAUX or (isinstance(hote, str) and hote.startswith("127."))
+
+
+@contextmanager
+def interdire_reseau():
+    """Refuse tout accès réseau non local le temps du bloc (réentrant)."""
+    import socket
+    if getattr(socket.getaddrinfo, "_karaoke_garde", False):
+        yield
+        return
+    orig_gai, orig_connect, orig_connect_ex = socket.getaddrinfo, socket.socket.connect, socket.socket.connect_ex
+
+    def refuser(cible):
+        raise AccesReseauRefuse(
+            f"accès réseau refusé en mode hors ligne ({cible}). Une ressource manque : "
+            "lance « karaoke modeles » (en ligne), puis « karaoke verifier ».")
+
+    def gai(hote, *a, **k):
+        if not _est_local(hote):
+            refuser(hote)
+        return orig_gai(hote, *a, **k)
+
+    def adresse_locale(sock, adresse) -> bool:
+        return sock.family not in (socket.AF_INET, socket.AF_INET6) or _est_local(adresse[0])
+
+    def connect(sock, adresse):
+        if not adresse_locale(sock, adresse):
+            refuser(adresse)
+        return orig_connect(sock, adresse)
+
+    def connect_ex(sock, adresse):
+        if not adresse_locale(sock, adresse):
+            refuser(adresse)
+        return orig_connect_ex(sock, adresse)
+
+    gai._karaoke_garde = True
+    socket.getaddrinfo, socket.socket.connect, socket.socket.connect_ex = gai, connect, connect_ex
+    try:
+        yield
+    finally:
+        socket.getaddrinfo, socket.socket.connect, socket.socket.connect_ex = orig_gai, orig_connect, orig_connect_ex
+
+
 # --- Écritures atomiques -------------------------------------------------------
 # On écrit dans un fichier temporaire puis on le renomme : un arrêt brutal ne laisse
 # jamais un fichier final à moitié écrit, donc la reprise peut se fier à son existence.

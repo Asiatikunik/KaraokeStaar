@@ -99,9 +99,16 @@ def cmd_modeles(args) -> int:
 
 
 def cmd_verifier(args) -> int:
+    """Contrôle l'installation SANS réseau et sans charger de modèle.
+
+    Vérifié : FFmpeg (filtres), GPU, dossiers ; pour chaque modèle requis par la
+    configuration (séparation, chœurs, Whisper, VAD, alignement par langue, NLTK) :
+    présence ; pour les poids de séparation, conformité à la somme SHA-256 publiée par
+    audio-separator. Non vérifié : qu'un modèle se charge et calcule correctement.
+    """
     cfg = config.charger(args.config)
     config.preparer_environnement(cfg)
-    from .outils import executer, ffmpeg_exe
+    from .outils import executer, ffmpeg_exe, interdire_reseau
     ok = True
 
     def ligne(etat, texte):
@@ -109,21 +116,31 @@ def cmd_verifier(args) -> int:
         ok &= etat
         print(("  OK   " if etat else "  ÉCHEC ") + texte)
 
-    try:
-        filtres = executer([ffmpeg_exe(cfg), "-hide_banner", "-filters"])
-        ligne("subtitles" in filtres and "rubberband" in filtres, "FFmpeg avec libass et rubberband")
-    except Exception as e:
-        ligne(False, f"FFmpeg : {e}")
-    import torch
-    ligne(torch.cuda.is_available(), f"GPU : {torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'absent'}")
-    from .rendu import options_encodeur
-    print(f"  INFO encodeur vidéo : {options_encodeur(cfg)[1]}")
-    sep = Path(cfg["chemins"]["modeles"]) / "separation" / cfg["separation"]["modele_instrumental"]
-    ligne(sep.exists(), f"modèle de séparation {sep.name}")
-    for nom in ("entree", "sortie", "travail"):
-        p = Path(cfg["chemins"][nom])
-        p.mkdir(parents=True, exist_ok=True)
-        ligne(p.exists(), f"dossier {nom} : {p}")
+    with interdire_reseau():
+        try:
+            filtres = executer([ffmpeg_exe(cfg), "-hide_banner", "-filters"])
+            ligne("subtitles" in filtres and "rubberband" in filtres, "FFmpeg avec libass et rubberband")
+        except Exception as e:
+            ligne(False, f"FFmpeg : {e}")
+        import torch
+        ligne(torch.cuda.is_available(), f"GPU : {torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'absent'}")
+        from .rendu import options_encodeur
+        print(f"  INFO encodeur vidéo : {options_encodeur(cfg)[1]}")
+        from . import ressources
+        langues = [l.strip() for l in (args.langues or cfg["general"]["langue"]).split(",") if l.strip()]
+        memo: dict = {}
+        vues = set()
+        for lang in langues:
+            c = config.fusion(cfg, {"general": {"langue": lang}})
+            for r in ressources.requises(c, transcription=True, alignement=True, memo=memo)[0]:
+                if (r.nom, r.chemin) not in vues:
+                    vues.add((r.nom, r.chemin))
+                    ligne(r.presente, f"{r.nom}" + (f" — {r.detail}" if r.detail else "") + f" : {r.chemin}")
+        for nom in ("entree", "sortie", "travail"):
+            p = Path(cfg["chemins"][nom])
+            p.mkdir(parents=True, exist_ok=True)
+            ligne(p.exists(), f"dossier {nom} : {p}")
+    print("  INFO présence et sommes publiées contrôlées ; aucun modèle n'a été chargé.")
     return 0 if ok else 1
 
 
@@ -150,7 +167,8 @@ def main(argv=None) -> int:
     m = sous.add_parser("modeles", help="télécharger les modèles (une fois)")
     m.add_argument("--langues", help="langues d'alignement, ex. fr,en")
     m.set_defaults(fn=cmd_modeles)
-    v = sous.add_parser("verifier", help="vérifier l'installation")
+    v = sous.add_parser("verifier", help="vérifier l'installation et la présence des modèles")
+    v.add_argument("--langues", help="langues d'alignement à vérifier, ex. fr,en (défaut : [general].langue)")
     v.set_defaults(fn=cmd_verifier)
     args = p.parse_args(argv)
     if not hasattr(args, "verbeux"):

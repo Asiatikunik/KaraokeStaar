@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 from .outils import lire_json
@@ -25,30 +26,57 @@ class SyncInvalide(ValueError):
     pass
 
 
-def charger(chemin: Path) -> dict:
+def charger(chemin: Path, duree_audio: float | None = None) -> dict:
     try:
         doc = lire_json(chemin)
     except Exception as e:
         raise SyncInvalide(f"{chemin.name} illisible : {e}") from e
-    valider(doc, chemin.name)
+    valider(doc, chemin.name, duree_audio)
     return doc
 
 
-def valider(doc: dict, nom: str = "sync.json") -> None:
-    """Contrôle la structure (utile après une correction manuelle)."""
-    if not isinstance(doc.get("lignes"), list) or not doc["lignes"]:
+# Tolérance sur la fin du dernier mot par rapport à la durée de l'audio (arrondis).
+MARGE_FIN_S = 0.5
+
+
+def nombre(valeur, quoi: str) -> float:
+    """Un horaire doit être un vrai nombre JSON fini : ni texte ("1.0"), ni booléen,
+    ni NaN/Infinity (que Python accepte dans du JSON mais qui cassent les calculs)."""
+    if isinstance(valeur, bool) or not isinstance(valeur, (int, float)):
+        raise SyncInvalide(f"{quoi} : {valeur!r} n'est pas un nombre")
+    if not math.isfinite(valeur):
+        raise SyncInvalide(f"{quoi} : {valeur!r} n'est pas un nombre fini")
+    return float(valeur)
+
+
+def valider(doc: dict, nom: str = "sync.json", duree_audio: float | None = None) -> None:
+    """Contrôle la structure, les types et les bornes (utile après une correction manuelle).
+
+    `duree_audio` : si connue, chaque mot (décalage global compris) doit tomber dans l'audio.
+    """
+    if not isinstance(doc, dict) or not isinstance(doc.get("lignes"), list) or not doc["lignes"]:
         raise SyncInvalide(f"{nom} : aucune ligne")
+    decalage = nombre(doc.get("decalage", 0.0), f"{nom} : decalage")
     prec = -1.0
     for i, ligne in enumerate(doc["lignes"], 1):
-        mots = ligne.get("mots")
-        if not mots:
+        mots = ligne.get("mots") if isinstance(ligne, dict) else None
+        if not mots or not isinstance(mots, list):
             raise SyncInvalide(f"{nom} : ligne {i} sans mots")
         for m in mots:
-            try:
-                d, f = float(m["debut"]), float(m["fin"])
-                str(m["texte"])
-            except (KeyError, TypeError, ValueError) as e:
-                raise SyncInvalide(f"{nom} : ligne {i}, mot mal formé {m!r}") from e
+            if not isinstance(m, dict) or not isinstance(m.get("texte"), str) or "debut" not in m or "fin" not in m:
+                raise SyncInvalide(f"{nom} : ligne {i}, mot mal formé {m!r}")
+            d = nombre(m["debut"], f"{nom} : ligne {i}, début de « {m['texte']} »")
+            f = nombre(m["fin"], f"{nom} : ligne {i}, fin de « {m['texte']} »")
+            conf = m.get("confiance")
+            # Indicative seulement : un score NaN de WhisperX est toléré (traité comme inconnu).
+            if conf is not None and (isinstance(conf, bool) or not isinstance(conf, (int, float))):
+                raise SyncInvalide(f"{nom} : ligne {i}, confiance de « {m['texte']} » : {conf!r} n'est pas un nombre")
+            if d + decalage < 0:
+                raise SyncInvalide(f"{nom} : ligne {i}, « {m['texte']} » commence avant le début de l'audio "
+                                   f"({d} s, décalage {decalage} s)")
+            if duree_audio and f + decalage > duree_audio + MARGE_FIN_S:
+                raise SyncInvalide(f"{nom} : ligne {i}, « {m['texte']} » finit après la fin de l'audio "
+                                   f"({f} s, décalage {decalage} s, audio {duree_audio:.2f} s)")
             if f <= d:
                 raise SyncInvalide(f"{nom} : ligne {i}, « {m['texte']} » finit avant de commencer ({d} → {f})")
             if d < prec - 0.001:

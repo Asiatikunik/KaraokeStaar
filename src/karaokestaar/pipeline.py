@@ -14,8 +14,10 @@ Isolation : une erreur sur une chanson la marque « échec » et le lot continue
 from __future__ import annotations
 
 import logging
+import re
 import shutil
 import time
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -26,14 +28,15 @@ from . import ass as ass_mod
 from . import mixage, montage, musique, rendu, sync
 from .config import config_chanson, lire_toml
 from .outils import (MesureGPU, cle, ecrire_audio, ecrire_json, ecrire_texte, empreinte_fichier,
-                     executer, ffmpeg_exe, ffprobe, liberer_gpu, lire_json)
+                     executer, ffmpeg_exe, ffprobe, interdire_reseau, liberer_gpu, lire_json)
 from .paroles import lire_paroles, lire_texte
 
 log = logging.getLogger("karaoke")
 
 EXTENSIONS_AUDIO = {".mp3", ".wav", ".flac", ".ogg", ".oga", ".opus", ".m4a", ".aac", ".wma"}
-# Incrémenter une version invalide le cache de l'étape correspondante.
-V_PREP, V_SEP, V_ANA, V_TR, V_AL, V_RENDU = "1", "1", "1", "1", "2", "1"
+# Incrémenter une version invalide le cache de l'étape correspondante (et, via les clés
+# chaînées, celui de toutes les étapes en aval).
+V_PREP, V_SEP, V_ANA, V_TR, V_AL, V_MIX, V_TRANSPO, V_RENDU = "1", "1", "1", "1", "2", "1", "1", "2"
 
 
 @dataclass
@@ -93,7 +96,25 @@ def decouvrir(chemin: Path, cfg: dict, paroles: Path | None = None) -> list[Chan
             paroles=paroles if (paroles and len(fichiers) == 1) else voisin(".txt"),
             sync_manuel=voisin(".sync.json"), reglages=voisin(".toml"),
             paroles_alt=paroles_alternatives(a)))
+    signaler_collisions(chansons)
     return chansons
+
+
+def signaler_collisions(chansons: list[Chanson]) -> None:
+    """Deux fichiers audio de même nom (ex. titre.mp3 et titre.wav) partageraient le même
+    dossier de sortie, les mêmes vidéos et les mêmes fichiers voisins (.txt, .toml,
+    .sync.json) : l'un écraserait l'autre. On les refuse tous les deux, explicitement.
+    La comparaison ignore la casse, comme le système de fichiers Windows."""
+    groupes: dict[str, list[Chanson]] = {}
+    for c in chansons:
+        groupes.setdefault(c.nom.casefold(), []).append(c)
+    for groupe in groupes.values():
+        if len(groupe) > 1:
+            noms = ", ".join(c.audio.name for c in groupe)
+            for c in groupe:
+                c.statut, c.etape_echec = "échec", "decouverte"
+                c.erreur = (f"plusieurs fichiers audio portent le même nom ({noms}) : leurs sorties "
+                            "s'écraseraient. Renomme-les pour qu'ils soient distincts.")
 
 
 # --- Moteur d'étapes ---------------------------------------------------------------------
@@ -125,6 +146,8 @@ class Paresseux:
         return self.valeur
 
     def liberer(self):
+        if self.valeur is None:
+            return
         self.valeur = None
         liberer_gpu()
 
@@ -165,6 +188,7 @@ def etape_preparer(ch: Chanson, cfg: dict) -> bool:
     ch.dossier = Path(ch.cfg["chemins"]["travail"]) / ch.id
     source, meta = ch.dossier / "source.flac", ch.dossier / "source.json"
     ch.f["source"] = source
+    ch.f["prep_cle"] = cle(ch.id, V_PREP)      # propagée à toutes les clés en aval
     if source.exists() and meta.exists() and lire_json(meta).get("v") == V_PREP:
         ch.duree = lire_json(meta)["duree"]
         return False
@@ -183,18 +207,59 @@ def etape_preparer(ch: Chanson, cfg: dict) -> bool:
     return True
 
 
+def hors_ligne(cfg: dict) -> bool:
+    return bool(cfg["general"].get("hors_ligne", True))
+
+
+def garde_reseau(cfg: dict):
+    return interdire_reseau() if hors_ligne(cfg) else nullcontext()
+
+
+def etape_ressources(ch: Chanson, memo: dict, lot_hors_ligne: bool):
+    """Inventaire, AVANT tout calcul, des modèles dont cette chanson aura besoin.
+
+    Hors ligne, une ressource absente ou corrompue fait échouer la chanson ici, avec la
+    liste de ce qui manque, au lieu d'une tentative de téléchargement en cours de route.
+    Les identités relevées (empreinte des poids, révision des modèles) entrent dans les
+    clés de cache : remplacer des poids sous le même nom invalide les résultats.
+    """
+    from . import ressources
+    liste, ch.f["identites"] = ressources.requises(
+        ch.cfg, transcription=not (ch.sync_manuel or ch.paroles), alignement=not ch.sync_manuel, memo=memo)
+    manquantes = [r for r in liste if not r.presente]
+    if manquantes and (lot_hors_ligne or hors_ligne(ch.cfg)):
+        raise ressources.RessourcesManquantes(manquantes)
+    return None
+
+
+def identite(ch: Chanson, role: str) -> str:
+    return ch.f.get("identites", {}).get(role, "")
+
+
 def modele_separation(cfg: dict) -> str:
     return cfg["separation"]["modele_instrumental"]
 
 
+def cle_separateur(cfg: dict, modele: str) -> tuple:
+    """Tout ce qui sert à CONSTRUIRE le séparateur (et non seulement le nom du modèle)."""
+    sep = cfg["separation"]
+    return (modele, sep["segment_size"], bool(sep.get("demi_precision", True)),
+            str(Path(cfg["chemins"]["modeles"]) / "separation"))
+
+
 def obtenir_separateur(separateurs: dict, cfg: dict, modele: str):
-    """Un seul modèle de séparation en mémoire à la fois ; chargé au premier besoin."""
+    """Un seul séparateur en mémoire à la fois ; chargé au premier besoin.
+
+    Indexé par tous ses paramètres de construction : deux chansons qui demandent le même
+    modèle avec un segment_size ou une précision différents n'utilisent pas le même objet.
+    """
+    k = cle_separateur(cfg, modele)
     for autre, p in separateurs.items():
-        if autre != modele and p.valeur is not None:
+        if autre != k and p.valeur is not None:
             p.liberer()
-    if modele not in separateurs:
-        separateurs[modele] = Paresseux(modele, fabrique_separateur(cfg, modele))
-    return separateurs[modele].get()
+    if k not in separateurs:
+        separateurs[k] = Paresseux(modele, fabrique_separateur(cfg, modele))
+    return separateurs[k].get()
 
 
 def separer_vers(separateur, entree: Path, dossier: Path, noms: dict[str, str]) -> None:
@@ -217,15 +282,21 @@ def fabrique_separateur(cfg: dict, modele: str):
     def fabriquer():
         from audio_separator.separator import Separator
         dossier = Path(cfg["chemins"]["modeles"]) / "separation"
-        if cfg["general"].get("hors_ligne") and not (dossier / modele).exists():
+        if hors_ligne(cfg) and not (dossier / modele).exists():
             raise FileNotFoundError(f"modèle {modele} absent : lance d'abord « karaoke modeles »")
-        s = Separator(log_level=logging.WARNING, model_file_dir=str(dossier),
-                      output_dir=str(Path(cfg["chemins"]["travail"]) / "_separateur"),
-                      use_autocast=bool(cfg["separation"].get("demi_precision", True)),
-                      mdxc_params={"segment_size": cfg["separation"]["segment_size"],
-                                   "override_model_segment_size": False, "batch_size": None,
-                                   "overlap": None, "pitch_shift": 0})
-        s.load_model(modele)
+        with garde_reseau(cfg):
+            s = Separator(log_level=logging.WARNING, model_file_dir=str(dossier),
+                          output_dir=str(Path(cfg["chemins"]["travail"]) / "_separateur"),
+                          use_autocast=bool(cfg["separation"].get("demi_precision", True)),
+                          mdxc_params={"segment_size": cfg["separation"]["segment_size"],
+                                       "override_model_segment_size": False, "batch_size": None,
+                                       "overlap": None, "pitch_shift": 0})
+            if hors_ligne(cfg):
+                # audio-separator télécharge sa liste de modèles et retélécharge tout fichier
+                # dont la somme diffère : hors ligne, ces deux cas deviennent un refus explicite.
+                from .ressources import separateur_hors_ligne
+                separateur_hors_ligne(s, cfg)
+            s.load_model(modele)
         return s
     return fabriquer
 
@@ -235,10 +306,12 @@ def etape_separer(ch: Chanson, separateurs: dict) -> bool:
     import soundfile as sf
     modele = modele_separation(ch.cfg)
     seg = ch.cfg["separation"]["segment_size"]
-    ch.f["sep_cle"] = k = cle(ch.id, modele, seg, bool(ch.cfg["separation"].get("demi_precision", True)), V_SEP)
+    ch.f["sep_cle"] = k = cle(ch.f["prep_cle"], modele, seg, bool(ch.cfg["separation"].get("demi_precision", True)),
+                              identite(ch, f"sep:{modele}"), V_SEP)
     dossier = ch.dossier / f"sep-{k}"
     ch.f["voix"], ch.f["instrumental"] = dossier / "voix.flac", dossier / "instrumental.flac"
     ch.f["principale"], ch.f["choeurs"], ch.f["kara_cle"] = ch.f["voix"], None, ""
+    ch.f["choeurs_coupes"], ch.f["part_choeurs"] = False, None
     if ch.f["voix"].exists() and ch.f["instrumental"].exists():
         return False
     separateur = obtenir_separateur(separateurs, ch.cfg, modele)
@@ -257,7 +330,7 @@ def etape_separer_choeurs(ch: Chanson, separateurs: dict):
         return None
     modele = sep["modele_choeurs"]
     ch.f["kara_cle"] = k = cle(ch.f["sep_cle"], modele, sep["segment_size"],
-                               bool(sep.get("demi_precision", True)), V_SEP)
+                               bool(sep.get("demi_precision", True)), identite(ch, f"sep:{modele}"), V_SEP)
     dossier = ch.dossier / f"kara-{k}"
     ch.f["principale"], ch.f["choeurs"] = dossier / "voix_principale.flac", dossier / "choeurs.flac"
     if ch.f["principale"].exists() and ch.f["choeurs"].exists():
@@ -291,12 +364,14 @@ def verifier_repartition(ch: Chanson) -> None:
         for nom in ("principale", "choeurs"):
             y, _ = sf.read(str(ch.f[nom]), dtype="float32")
             e[nom] = float(np.sum(y.astype(np.float64) ** 2))
-        part = e["choeurs"] / (sum(e.values()) or 1.0)
-        ecrire_json(fichier, {"part_choeurs": round(part, 3)})
+        # Arrondie AVANT tout usage : la valeur entre dans les clés de cache et doit être la
+        # même au calcul et à la relecture de ce fichier.
+        part = round(e["choeurs"] / (sum(e.values()) or 1.0), 3)
+        ecrire_json(fichier, {"part_choeurs": part})
     ch.f["part_choeurs"] = part
     seuil = ch.cfg["separation"].get("seuil_choeurs", 0.5)
-    if part > seuil and not ch.cfg["mixage"].get("forcer_choeurs", False):
-        ch.f["choeurs_coupes"] = True
+    ch.f["choeurs_coupes"] = part > seuil and not ch.cfg["mixage"].get("forcer_choeurs", False)
+    if ch.f["choeurs_coupes"]:
         ch.avertissements.append(
             f"séparation chœurs/voix douteuse ({100 * part:.0f} % de la voix classés en chœurs) : chœurs "
             "coupés par sécurité. Écoute puis mets [mixage] forcer_choeurs = true pour les garder.")
@@ -335,7 +410,8 @@ def etape_transcrire(ch: Chanson, whisper: dict):
     if ch.sync_manuel or ch.paroles:
         return None
     tc = ch.cfg["transcription"]
-    k = cle(ch.f["sep_cle"], tc["modele_whisper"], langue(ch), V_TR)
+    k = cle(ch.f["sep_cle"], tc["modele_whisper"], tc["compute_type"], tc["batch_size"], langue(ch),
+            identite(ch, "whisper"), V_TR)
     ch.f["tr_cle"] = k
     cible = ch.dossier / f"transcription-{k}.json"
     ch.f["transcription"] = cible
@@ -347,12 +423,12 @@ def etape_transcrire(ch: Chanson, whisper: dict):
             p.liberer()
         whisper.clear()
 
-        def fabriquer():
-            import whisperx
-            calmer_journaux()
-            return whisperx.load_model(tc["modele_whisper"], "cuda", compute_type=tc["compute_type"],
-                                       language=langue(ch),
-                                       local_files_only=bool(ch.cfg["general"].get("hors_ligne")))
+        def fabriquer(cfg=ch.cfg, lang=langue(ch)):
+            with garde_reseau(cfg):
+                import whisperx
+                calmer_journaux()
+                return whisperx.load_model(tc["modele_whisper"], "cuda", compute_type=tc["compute_type"],
+                                           language=lang, local_files_only=hors_ligne(cfg))
         whisper[cle_modele] = Paresseux(f"Whisper {tc['modele_whisper']}", fabriquer)
     modele = whisper[cle_modele].get()
     res = modele.transcribe(charger_voix_16k(ch), batch_size=tc["batch_size"], language=langue(ch))
@@ -365,7 +441,7 @@ def etape_aligner(ch: Chanson, aligneurs: dict) -> bool:
     from . import alignement as al
     sortie_sync = ch.dossier_sortie / f"{ch.nom}.sync.json"
     if ch.sync_manuel:
-        doc = sync.charger(ch.sync_manuel)        # vérifie la correction manuelle
+        doc = sync.charger(ch.sync_manuel, ch.duree or None)      # vérifie la correction manuelle
         ch.f["sync"] = ch.sync_manuel
         ch.avertissements += sync.avertissements(doc)
         return False
@@ -375,33 +451,37 @@ def etape_aligner(ch: Chanson, aligneurs: dict) -> bool:
         mode, source_cle = "paroles", cle(lire_texte(ch.paroles))
     else:
         mode, source_cle = "transcription", ch.f["tr_cle"]
-    k = cle(ch.f["sep_cle"], mode, source_cle, langue(ch), modele_al, prolong, V_AL)
+    k = cle(ch.f["sep_cle"], mode, source_cle, langue(ch), modele_al, prolong, identite(ch, "aligneur"), V_AL)
     cible = ch.dossier / f"sync-{k}.json"
     ch.f["sync"] = cible
     if cible.exists():
-        doc = sync.charger(cible)
+        doc = sync.charger(cible, ch.duree or None)
         calcule = False
     else:
         lang = langue(ch)
-        if lang not in aligneurs:
+        # Indexé par langue ET modèle demandé : deux chansons de même langue qui demandent
+        # des modèles différents n'utilisent pas le même aligneur.
+        cle_al = (lang, modele_al)
+        if cle_al not in aligneurs:
             for p in aligneurs.values():
                 p.liberer()
             aligneurs.clear()
 
-            def fabriquer():
-                import whisperx
-                calmer_journaux()
-                return whisperx.load_align_model(
-                    language_code=lang, device="cuda",
-                    model_name=None if modele_al == "defaut" else modele_al,
-                    model_cache_only=bool(ch.cfg["general"].get("hors_ligne")))
-            aligneurs[lang] = Paresseux(f"alignement wav2vec2 ({lang})", fabriquer)
+            def fabriquer(cfg=ch.cfg):
+                with garde_reseau(cfg):
+                    import whisperx
+                    calmer_journaux()
+                    return whisperx.load_align_model(
+                        language_code=lang, device="cuda",
+                        model_name=None if modele_al == "defaut" else modele_al,
+                        model_cache_only=hors_ligne(cfg))
+            aligneurs[cle_al] = Paresseux(f"alignement wav2vec2 ({lang}, {modele_al})", fabriquer)
         audio = charger_voix_16k(ch)
         db = al.niveaux_db(audio)
         if al.part_voix(db) < 0.03:
             raise ValueError(f"aucune voix détectée ({100 * al.part_voix(db):.1f} % du morceau) : "
                              "morceau instrumental ?")
-        modele, meta = aligneurs[lang].get()
+        modele, meta = aligneurs[cle_al].get()
         if mode == "paroles":
             logp = al.emissions(modele, meta, audio, "cuda")
             lignes = al.aligner_paroles(lire_paroles(ch.paroles), logp, meta["dictionary"])
@@ -415,7 +495,7 @@ def etape_aligner(ch: Chanson, aligneurs: dict) -> bool:
             lignes = al.lignes_depuis_whisperx(res["segments"])
         lignes = al.finaliser(lignes, ch.duree, prolong)
         doc = sync.document(ch.nom, lang, ch.duree, mode, lignes)
-        sync.valider(doc)
+        sync.valider(doc, duree_audio=ch.duree or None)
         ecrire_json(cible, doc)
         calcule = True
     ch.avertissements += sync.avertissements(doc)
@@ -425,18 +505,34 @@ def etape_aligner(ch: Chanson, aligneurs: dict) -> bool:
     return calcule
 
 
+def parametres_mix(ch: Chanson, doc: dict) -> dict:
+    """Entrées EFFECTIVES du mélange : volumes après garde-fou des chœurs, état et seuil
+    de ce garde-fou, passages d'assistance, identité des pistes séparées.
+
+    Sert à la fois à la clé du mélange et à celle du rendu : une vidéo n'est réutilisée
+    que si le son qu'elle contiendrait est exactement celui qu'on demande.
+    """
+    vol, assist = dict(ch.cfg["mixage"]), ch.cfg["assistance"]
+    coupes = bool(ch.f.get("choeurs_coupes"))
+    if coupes:
+        vol["choeurs"] = 0.0
+    passages = mixage.tous_les_passages(doc, assist, ch.cfg["style"]["seuil_decompte"])
+    simple = (ch.f.get("choeurs") is None or not vol.get("choeurs", 1.0)) and not vol.get("voix_principale", 0) \
+        and not (passages and assist.get("volume")) and vol.get("instrumental", 1.0) == 1.0
+    return {"sep_cle": ch.f.get("sep_cle"), "kara_cle": ch.f.get("kara_cle"), "volumes": vol,
+            "assistance_volume": assist.get("volume"), "fondu": assist.get("fondu"), "passages": passages,
+            "choeurs_coupes": coupes, "part_choeurs": ch.f.get("part_choeurs"),
+            "seuil_choeurs": ch.cfg["separation"].get("seuil_choeurs", 0.5), "simple": simple, "v": V_MIX}
+
+
 def preparer_mix(ch: Chanson, doc: dict) -> Path:
     """Instrumentale + chœurs + assistance vocale, selon les volumes (cache par réglages)."""
     import soundfile as sf
-    vol, assist = dict(ch.cfg["mixage"]), ch.cfg["assistance"]
-    if ch.f.get("choeurs_coupes"):
-        vol["choeurs"] = 0.0
-    passages = mixage.tous_les_passages(doc, assist, ch.cfg["style"]["seuil_decompte"])
-    simple = (ch.f["choeurs"] is None or not vol.get("choeurs", 1.0)) and not vol.get("voix_principale", 0) \
-        and not (passages and assist.get("volume")) and vol.get("instrumental", 1.0) == 1.0
-    if simple:
+    pm = parametres_mix(ch, doc)
+    vol, assist, passages = pm["volumes"], ch.cfg["assistance"], pm["passages"]
+    if pm["simple"]:
         return ch.f["instrumental"]
-    k = cle(ch.f["sep_cle"], ch.f["kara_cle"], vol, assist.get("volume"), assist.get("fondu"), passages)
+    k = cle(pm)
     cible = ch.dossier / f"mix-{k}.flac"
     if not cible.exists():
         instru, sr = sf.read(str(ch.f["instrumental"]), dtype="float32", always_2d=True)
@@ -457,7 +553,9 @@ def preparer_audio_version(ch: Chanson, n: int, doc: dict) -> Path:
     if n == 0:
         return mix
     tr = ch.cfg["transposition"]
-    k = cle(mix.name, n, tr.get("qualite"), tr.get("formants"))
+    # Identité = CONTENU de la source, pas son nom : deux séparations différentes donnent
+    # toutes deux « instrumental.flac » (anomalie H03 de l'audit).
+    k = cle(empreinte_fichier(mix), n, tr.get("qualite"), tr.get("formants"), V_TRANSPO)
     cible = ch.dossier / f"transpose{n:+d}-{k}.flac"
     if not cible.exists():
         log.info("  transposition %+d demi-tons…", n)
@@ -481,17 +579,17 @@ def variantes_paroles(ch: Chanson) -> list[tuple[str, dict]]:
     Un montage se corrige à la main comme la référence : copier
     sortie/<chanson>/<chanson> [<montage>].sync.json dans le dossier d'entrée.
     """
-    base = sync.charger(ch.f["sync"])
+    base = sync.charger(ch.f["sync"], ch.duree or None)
     res = [("", base)] if ch.cfg.get("rendre_reference", True) else []
     for nom, sections in ch.cfg.get("montages", {}).items():
         manuel = ch.audio.with_name(f"{ch.nom} [{nom}].sync.json")
         if manuel.exists():
-            doc = sync.charger(manuel)
+            doc = sync.charger(manuel, ch.duree or None)
         else:
             if base.get("mode") == "transcription":
                 raise montage.MontageInvalide("un montage exige des paroles de référence fournies (.txt)")
             doc = montage.construire(base, langue(ch), ch.paroles_alt, sections)
-            sync.valider(doc, f"montage {nom}")
+            sync.valider(doc, f"montage {nom}", ch.duree or None)
             copie = ch.dossier_sortie / f"{ch.nom} [{nom}].sync.json"
             if not copie.exists() or lire_json(copie) != doc:
                 ecrire_json(copie, doc)
@@ -499,6 +597,15 @@ def variantes_paroles(ch: Chanson) -> list[tuple[str, dict]]:
     if not res:
         raise ValueError("rien à rendre : rendre_reference = false et aucun montage")
     return res
+
+
+def identite_fond(cfg: dict) -> str:
+    """Contenu de l'image de fond (une image remplacée sous le même nom change la clé)."""
+    fond = str(cfg["style"].get("fond", "#000000"))
+    if re.fullmatch(r"#?[0-9A-Fa-f]{6}", fond):
+        return fond
+    image = Path(fond)
+    return empreinte_fichier(image) if image.is_file() else f"absente:{fond}"
 
 
 def etape_rendre(ch: Chanson) -> bool:
@@ -510,8 +617,8 @@ def etape_rendre(ch: Chanson) -> bool:
     for nom_montage, doc in variantes_paroles(ch):
         for n, nom_preset in ch.versions:
             etiq = musique.etiquette(n, nom_preset)
-            k = cle(doc, ch.f["sep_cle"], ch.f["kara_cle"], ch.cfg["mixage"], ch.cfg["assistance"],
-                    n, nom_preset, ch.cfg["style"], ch.cfg["video"],
+            k = cle(doc, parametres_mix(ch, doc), ch.cfg["mixage"], ch.cfg["assistance"],
+                    n, nom_preset, ch.cfg["style"], identite_fond(ch.cfg), ch.cfg["video"],
                     ch.cfg["transposition"].get("qualite"), ch.cfg["transposition"].get("formants"), V_RENDU)
             video = ch.dossier_sortie / nom_video(ch, [nom_montage, etiq])
             if video.exists() and registre.get(video.name) == k:
@@ -556,25 +663,40 @@ def traiter(chansons: list[Chanson], cfg: dict, apercu: tuple[float, float] | No
     stats: dict = {}
     Paresseux.chargements.clear()
     separateurs, whisper, aligneurs = {}, {}, {}
+    memo_ressources: dict = {}
+    lot_hors_ligne = hors_ligne(cfg)
+
+    def liberer(*groupes):
+        for g in groupes:
+            for p in g.values():
+                p.liberer()
+
     try:
-        executer_etape(chansons, "preparation", lambda c: etape_preparer(c, cfg), stats)
-        # Regroupe par modèle de séparation pour éviter les rechargements
-        chansons_tri = sorted(chansons, key=lambda c: modele_separation(c.cfg) if c.statut != "échec" else "")
-        executer_etape(chansons_tri, "separation", lambda c: etape_separer(c, separateurs), stats)
-        executer_etape(chansons, "separation_choeurs", lambda c: etape_separer_choeurs(c, separateurs), stats)
-        for p in separateurs.values():
-            p.liberer()
-        executer_etape(chansons, "analyse", etape_analyser, stats)
-        executer_etape(chansons, "transcription", lambda c: etape_transcrire(c, whisper), stats)
-        for p in whisper.values():
-            p.liberer()
-        executer_etape(chansons, "alignement", lambda c: etape_aligner(c, aligneurs), stats)
-        for p in aligneurs.values():
-            p.liberer()
-        if apercu:
-            executer_etape(chansons, "apercu", lambda c: etape_apercu(c, *apercu), stats)
-        else:
-            executer_etape(chansons, "rendu", etape_rendre, stats)
+        # Hors ligne : toute tentative réseau pendant le lot lève AccesReseauRefuse.
+        with garde_reseau(cfg):
+            try:
+                executer_etape(chansons, "preparation", lambda c: etape_preparer(c, cfg), stats)
+                executer_etape(chansons, "ressources",
+                               lambda c: etape_ressources(c, memo_ressources, lot_hors_ligne), stats)
+                # Regroupe par séparateur pour éviter les rechargements
+                chansons_tri = sorted(chansons, key=lambda c: str(cle_separateur(c.cfg, modele_separation(c.cfg)))
+                                      if c.statut != "échec" else "")
+                executer_etape(chansons_tri, "separation", lambda c: etape_separer(c, separateurs), stats)
+                executer_etape(chansons, "separation_choeurs", lambda c: etape_separer_choeurs(c, separateurs), stats)
+                liberer(separateurs)
+                executer_etape(chansons, "analyse", etape_analyser, stats)
+                executer_etape(chansons, "transcription", lambda c: etape_transcrire(c, whisper), stats)
+                liberer(whisper)
+                executer_etape(chansons, "alignement", lambda c: etape_aligner(c, aligneurs), stats)
+                liberer(aligneurs)
+                if apercu:
+                    executer_etape(chansons, "apercu", lambda c: etape_apercu(c, *apercu), stats)
+                else:
+                    executer_etape(chansons, "rendu", etape_rendre, stats)
+            finally:
+                # Aussi en cas d'interruption ou d'erreur inattendue (appel réutilisé dans
+                # un même processus) : aucun modèle ne reste référencé par ce lot.
+                liberer(separateurs, whisper, aligneurs)
         interrompu = False
     except KeyboardInterrupt:
         interrompu = True

@@ -25,7 +25,7 @@ mélange (volumes, assistance vocale) ─► transposition éventuelle (Rubber B
 | Décision | Pourquoi | Compromis |
 |---|---|---|
 | Ordre « par étape » sur tout le lot | chaque modèle est chargé une seule fois et un seul occupe la VRAM | la première vidéo arrive à la fin du lot |
-| Cache par clé (empreinte + paramètres) | rien n'est recalculé sans raison ; reprise automatique | fichiers intermédiaires sur F: (environ 100 Mo par chanson) |
+| Cache par clé (empreinte + paramètres) | rien n'est recalculé sans raison ; reprise automatique | fichiers intermédiaires dans le dossier de travail (environ 100 Mo par chanson) |
 | Alignement global maison (Viterbi numpy) | une erreur de découpage de Whisper ne déplace pas les paroles fournies | les paroles doivent être celles réellement chantées |
 | Alignement sur la voix **complète** | mesuré : la « voix principale » karaoké peut être amputée (76 % rangés en chœurs sur un morceau), ce qui décalait l'alignement de 4,6 s | des ad-libs très présents peuvent gêner, à surveiller sur le rap |
 | Garde-fou des chœurs (plus de 50 % de la voix) | ne jamais laisser la voix du chanteur dans un karaoké par erreur | chœurs coupés par prudence ; `forcer_choeurs` après écoute |
@@ -66,3 +66,17 @@ mélange (volumes, assistance vocale) ─► transposition éventuelle (Rubber B
 **Non vérifié** :
 - rap français rapide, faute de morceau libre de droits avec paroles ;
 - qualité perçue de la séparation et de la transposition, qui demande une écoute humaine.
+
+## Durcissement avant publication (13/12/2026)
+
+Corrections faites après l'audit indépendant du candidat `7b14cd7` ; chaque point a un test dans `tests/test_durcissement.py`.
+
+| Point | Changement |
+|---|---|
+| Hors ligne | Inventaire des modèles requis avant tout calcul (étape « ressources ») ; pendant le lot, les résolutions DNS (`getaddrinfo`) et les connexions non locales (`connect`) faites depuis Python sont refusées (`AccesReseauRefuse`) ; limites listées dans le README. audio-separator ne peut plus retélécharger sa liste de modèles ni un poids dont la somme diffère. |
+| Caches | Clés complétées : contenu de la source pour la transposition ; mélange effectif (garde-fou des chœurs, seuil, volumes) et contenu de l'image de fond pour le rendu ; empreinte SHA-256 des poids de séparation, révision des modèles Whisper et d'alignement, `compute_type` et `batch_size` de la transcription ; version de la préparation propagée aux étapes en aval ; part des chœurs arrondie avant usage, pour que la clé soit la même au calcul et à la relecture. Les caches créés par la v0.1 initiale sont donc recalculés une fois. |
+| Modèles en mémoire | Séparateur indexé par modèle, `segment_size`, précision et dossier ; aligneur par langue et modèle demandé. Libération garantie (`finally`) même après interruption. |
+| Entrées | Deux fichiers audio de même nom sont refusés ; les horaires d'un sync.json doivent être des nombres finis, dans les bornes de l'audio. |
+| Diagnostic | `karaoke verifier` contrôle chaque modèle requis et la somme publiée des poids de séparation. |
+
+Statut des mesures de ce document : relevés de l'auteur sur sa machine, sans journaux bruts joints ; l'audit indépendant ne les a pas reproduits dans leur protocole d'origine.

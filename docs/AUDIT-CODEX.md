@@ -1,64 +1,51 @@
 # Dossier pour audit indépendant (Codex)
 
-**Projet** : KaraokeStaar v0.1 — auteur Duy DANG. Générateur local de vidéos karaoké.
+**Projet** : KaraokeStaar v0.1, auteur Duy DANG. Générateur local de vidéos karaoké.
 **État** : commits locaux uniquement, **aucun push**. Le dépôt distant `Asiatikunik/KaraokeStaar` est privé et vide.
-**Demande** : audit indépendant avant le premier push. Le dépôt ne doit rien laisser fuiter, le code doit être correct et robuste, et la documentation honnête.
+**Demande** : contre-vérification. Le premier audit (13/12/2026) a rendu un NO-GO sur `7b14cd7f04df39fb86bd31cad448593c05717b38`. Le candidat à contrôler est le commit qui contient cette version du document.
 
-## 1. Périmètre
+## 1. Corrections à contrôler (`git diff 7b14cd7..HEAD`)
 
-| Élément | Emplacement |
-|---|---|
-| Orchestrateur, cache, étapes | `src/karaokestaar/pipeline.py` |
-| Alignement forcé CTC (Viterbi maison), garde-fous Whisper | `src/karaokestaar/alignement.py` |
-| Sous-titres ASS, mise en page, décompte | `src/karaokestaar/ass.py` |
-| Rendu FFmpeg, contrôle qualité | `src/karaokestaar/rendu.py` |
-| Mixage, assistance vocale | `src/karaokestaar/mixage.py` |
-| Transposition, analyse tonalité / tessiture | `src/karaokestaar/musique.py` |
-| Montages multilingues | `src/karaokestaar/montage.py` |
-| Format pivot et validation | `src/karaokestaar/sync.py` |
-| Configuration et environnement (hors ligne, télémétrie) | `src/karaokestaar/config.py`, `config/default.toml` |
-| CLI | `src/karaokestaar/cli.py` |
-| Tests unitaires (22) | `tests/test_unitaires.py` |
+| Constat | Correction | Test dans `tests/test_durcissement.py` |
+|---|---|---|
+| H01 licence | `LICENSE` (MIT), métadonnées `pyproject.toml`, README | `test_h01_*` |
+| H02 notices de tiers | `docs/TIERS-ET-DROITS.md` : DiffQ CC BY-NC, poids sans licence, pile complète non MIT | revue de lecture |
+| H03 transposition périmée | clé fondée sur l'empreinte du fichier source | `test_h03_*` |
+| H04 cache de rendu | paramètres effectifs du mix et contenu du fond dans la clé ; part des chœurs arrondie avant usage | `test_h04_*` |
+| H05 hors ligne | garde `socket`, étape « ressources », refus explicite des téléchargements | `test_h05_*` |
+| H06 réutilisation des modèles | séparateurs et aligneurs indexés par leurs paramètres de construction | `test_h06_*` |
+| M01 collisions de noms | lot refusé avec message | `test_m01_*` |
+| M02 identité des caches | poids, préparation, `compute_type`, `batch_size` | `test_m02_*` |
+| M03 validation des sync | nombres finis, types, bornes | `test_m03_*` |
+| M04 libération des modèles | `try/finally` | `test_m04_*` |
+| M05 `karaoke verifier` | contrôle de tous les modèles, `--langues` | `test_m05_*` |
 
 ## 2. Points à contrôler en priorité
 
-1. **Fuites dans le dépôt** :
-   - aucun audio, paroles (`.txt`), vidéo, `sync.json`, poids de modèle, `config/local.toml`, journal ;
-   - aucun chemin personnel, secret, ni mention de projets privés.
-   Commandes : `git ls-files` ; recherche de `F:/`, `Users`, `token`, `@gmail`.
-2. **Garantie hors ligne** : `preparer_environnement` (`HF_HUB_OFFLINE`, `PYANNOTE_METRICS_ENABLED=false`). Seule `karaoke modeles` doit accéder au réseau. À vérifier : aucune autre bibliothèque n'appelle le réseau pendant `run`.
-3. **Cache et reprise** :
-   - chaque clé (`cle(...)`) doit contenir toutes les entrées qui influencent le résultat ;
-   - les écritures doivent être atomiques (fichier ou dossier `.tmp` renommé) ;
-   - risque d'utiliser un résultat périmé.
-4. **Viterbi CTC** (`viterbi_ctc`) : exactitude des transitions (saut du blanc seulement entre jetons différents), cas limites (audio plus court que les jetons), mémoire (trames × états en int8).
-5. **Appels FFmpeg** : construction des arguments (liste, sans shell), échappement du filtre `subtitles`, chemins contenant crochets, espaces ou accents.
-6. **Garde-fous qualité** :
-   - détection d'absence de voix (seuil -35 dB, 3 %) ;
-   - filtre des hallucinations ;
-   - garde-fou des chœurs (plus de 50 %).
-   Les seuils sont-ils raisonnables ? Y a-t-il des faux positifs plausibles ?
-7. **Isolation des erreurs** : une exception dans une étape ne doit jamais bloquer les autres chansons, ni laisser la mémoire GPU occupée.
+1. **Fuites dans le dépôt** : aucun audio, paroles, vidéo, `sync.json`, poids, `config/local.toml`, journal, chemin personnel ou secret.
+2. **Hors ligne** : la portée exacte est celle décrite dans le README. Toute affirmation plus large ailleurs est un défaut.
+3. **Cache** : chaque clé contient toutes les entrées qui influencent le résultat, et reste identique entre le premier calcul et la relecture.
+4. **Licences** : la publication porte sur le code original sous MIT, pas sur la pile installée ni sur les poids.
 
 ## 3. Comment vérifier
 
 ```powershell
-uv sync
-.venv\Scripts\python -m pytest -q          # 22 tests, sans GPU ni modèle
+uv sync --locked
+.venv\Scripts\python -m pytest -q          # 50 tests
 .venv\Scripts\karaoke verifier             # installation
 .venv\Scripts\karaoke run <dossier de test> # intégration (GPU + modèles requis)
 ```
 
-Les tests d'intégration manuels déjà réalisés (lot avec fichier invalide, coupure brutale puis reprise, corrections sans recalcul, transposition mesurée, montage EN-VI) sont décrits dans `docs/DECISIONS-ET-MESURES.md`.
+Sans `KARAOKE_SEPARATION_PUBLIQUE` (dossier contenant les fichiers publics de séparation) et `KARAOKE_FFMPEG` (dossier de FFmpeg), une partie des tests peut être ignorée : vérifier le nombre de tests ignorés.
 
 ## 4. Limites et risques connus (déclarés)
 
-- Pas encore testé sur du rap rapide réel : la campagne en cours le fera (`docs/CAMPAGNE-PLAYLIST-1.md`).
-- Testé seulement sous Windows avec un GPU NVIDIA. La résolution Linux aboutit, mais l'installation n'y a pas été essayée.
-- Licences des modèles : alignement français et vietnamien en CC BY-NC 4.0, modèles de séparation sans licence déclarée. Sans conséquence pour l'usage personnel, bloquant pour tout usage commercial (`docs/TIERS-ET-DROITS.md`).
-- Pas de licence de code choisie : à décider avant publication. Proposition : MIT.
+- **Garde hors ligne** : intercepte `socket.getaddrinfo`, `socket.connect` et `connect_ex`. Ne couvre pas `gethostbyname`, l'UDP sans connexion, un proxy local ni les sockets de bibliothèques natives ou de sous-processus. Une garantie stricte demande un pare-feu.
+- **Caches** : en mode connecté, un modèle absent au début d'un lot provoque un recalcul au lancement suivant. La mémorisation des empreintes de poids repose sur la taille et la date de modification ; un fichier sans somme publiée est accepté tel quel.
+- **Licences** : `diffq-fixed` et `diffq` sont en CC BY-NC, comme les aligneurs français et vietnamien ; les poids de séparation n'ont pas de licence déclarée. Aucun usage commercial de la pile complète.
+- **Installation** : parcours prévu = clone du dépôt puis `uv sync`. Une wheel installée seule n'embarque pas `config/default.toml`.
+- **Non vérifié** : installation sur une machine vierge, Linux, qualité musicale à l'écoute, rap rapide réel (`docs/CAMPAGNE-PLAYLIST-1.md`).
 - Estimation des syllabes approximative (hiatus français).
-- La qualité perçue (séparation, transposition) n'a pas été évaluée par une écoute humaine.
 
 ## 5. Hors périmètre de l'audit
 

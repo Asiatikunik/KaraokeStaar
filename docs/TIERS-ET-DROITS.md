@@ -1,13 +1,15 @@
 # Composants tiers, modèles et contenus : ce qui peut être publié
 
-Ce document prépare une éventuelle publication open source. Pour chaque point :
-**[V]** = vérifié (métadonnées du paquet installé, le 13/12/2026) ; **[H]** = hypothèse à confirmer avant publication.
+Ce document accompagne la publication du **code source** sous licence MIT. Pour chaque point :
+**[V]** = vérifié (métadonnées du paquet installé ou page de la source, le 13/12/2026) ; **[H]** = hypothèse à confirmer.
+
+**En bref.** La licence MIT (fichier `LICENSE`) couvre uniquement le code original de ce dépôt. Elle ne s'étend ni aux dépendances, ni aux outils, ni aux poids des modèles, qui gardent leurs propres conditions. **La pile complète installée par `uv sync` n'est pas MIT et n'est pas utilisable commercialement en l'état** (voir sections 2 et 4). Ce document n'est pas un avis juridique.
 
 ## 1. Séparation stricte en trois zones
 
 | Zone | Emplacement | Publiable ? |
 |---|---|---|
-| **Code source** du projet | dépôt Git (src, tests, config/default.toml, docs) | Oui, après choix d'une licence |
+| **Code source** du projet | dépôt Git (src, tests, config/default.toml, docs) | Oui, sous licence MIT (Duy DANG) |
 | **Modèles IA tiers** (poids) | dossier `modeles` configuré (hors dépôt) | **Non** : chaque utilisateur les télécharge lui-même (`karaoke modeles`) |
 | **Contenus musicaux** (audio, paroles, vidéos, sync.json) | dossiers `entree`, `sortie`, `travail` (hors dépôt) | **Jamais** sans autorisation des ayants droit |
 | Outils binaires (FFmpeg, uv, Python) | installés à part (hors dépôt) | Non : on documente leur installation, on ne les redistribue pas |
@@ -25,8 +27,13 @@ Le dépôt de code ne contient aucun fichier audio, modèle ou vidéo. Le `.giti
 | PyTorch, torchaudio, soundfile, nvidia-ml-py | BSD |
 | librosa | ISC |
 | transformers | Apache 2.0 |
+| **diffq-fixed 0.2.4** (Windows), dépendance d'audio-separator | **CC BY-NC 4.0, non commercial** [V : métadonnées du paquet installé] |
+| **diffq 0.2.4** (Linux), dépendance d'audio-separator | **CC BY-NC 4.0, non commercial** [V par l'audit indépendant du 13/12 sur la licence amont facebookresearch/diffq ; non installé sur la machine de développement] |
 
-Toutes sont compatibles avec une publication du code sous MIT. Le projet les utilise comme dépendances et ne les recopie pas.
+Ce tableau liste les dépendances principales, pas les 136 paquets du verrou `uv.lock`. Le projet utilise ces bibliothèques comme dépendances et ne les recopie ni ne les redistribue.
+
+- Publier **le code original** sous MIT est compatible avec ces dépendances : le dépôt ne contient aucun de leurs fichiers.
+- **DiffQ est du code, pas seulement des poids** : toute installation de KaraokeStaar (via audio-separator) inclut un composant sous licence non commerciale. Un usage commercial de la pile complète exigerait de remplacer cette dépendance ou d'obtenir une autre licence. Ce remplacement n'est pas prévu dans la v0.1.
 
 ## 3. Outils externes
 
@@ -47,21 +54,22 @@ Toutes sont compatibles avec une publication du code sous MIT. Le projet les uti
 | Mel-RoFormer karaoké gabox | voix principale / chœurs | **aucune licence déclarée** [V] | carte Hugging Face GaboxR67/MelBandRoformers |
 
 Conséquences :
-- **Usage personnel, familial et entre amis** : aucun obstacle identifié. Les modèles sont téléchargés par chaque utilisateur depuis leurs sources officielles ; le projet ne les redistribue pas.
-- **Code open source** : possible. Le dépôt ne contient aucun poids de modèle.
-- **Usage commercial (V2)** : bloqué en l'état. Les modèles d'alignement français et vietnamien sont non commerciaux, et l'absence de licence sur les modèles de séparation vaut « tous droits réservés ». Il faudrait les remplacer ou obtenir des autorisations.
+- **Code open source** : possible. Le dépôt ne contient aucun poids de modèle ; chaque utilisateur les télécharge lui-même (`karaoke modeles`) depuis leurs sources.
+- **Poids sans licence déclarée** (modèles de séparation) : l'absence de licence ne permet de présumer **aucun** droit d'utilisation, y compris pour un usage personnel ; elle ne prouve pas non plus qu'il n'existe aucune autorisation ailleurs. Télécharger soi-même un modèle n'établit pas à lui seul un droit de l'utiliser. Chaque utilisateur doit apprécier ce point. [H : statut juridique exact à confirmer]
+- **Usage non commercial** des modèles CC BY-NC (alignement français et vietnamien) : permis selon leurs conditions, avec attribution.
+- **Usage commercial** : bloqué en l'état, pour trois raisons cumulées : DiffQ (code, CC BY-NC), modèles d'alignement français et vietnamien (CC BY-NC), modèles de séparation sans licence. Il faudrait les remplacer ou obtenir des autorisations.
 
 ## 5. Contenus musicaux
 
 - Une chanson du commerce, ses paroles, l'instrumentale extraite et la vidéo karaoké sont des œuvres protégées, ou des œuvres dérivées d'œuvres protégées.
-- Usage privé : OK.
+- Usage privé : relève du droit applicable dans le pays de l'utilisateur (exception de copie privée, source licite…) ; KaraokeStaar n'en juge pas.
 - Publication (YouTube, site, partage public) : il faut l'accord de l'éditeur pour les paroles (SACEM pour le répertoire géré) et du producteur pour l'enregistrement. Les adaptations, par exemple une version vietnamienne, ont leurs propres ayants droit.
 - L'outil ne publie jamais rien automatiquement.
 
 ## 6. Avant une publication open source (liste de contrôle)
 
-1. Choisir la licence du code (MIT proposée, la plus simple et compatible avec toutes les dépendances).
-2. Ajouter le fichier LICENSE, signé Duy DANG.
+1. ~~Choisir la licence du code~~ : MIT, décidé le 13/12/2026.
+2. ~~Ajouter le fichier LICENSE, signé Duy DANG~~ : fait ; `pyproject.toml` déclare `license = "MIT"`.
 3. ~~Remplacer les chemins personnels~~ : fait. `config/default.toml` est neutre, et les chemins de la machine sont dans `config/local.toml`, non versionné.
 4. Passer un scanner de secrets (ex. gitleaks) et vérifier qu'aucun audio, modèle ou paroles n'est suivi par git.
 5. Relire ce document et lever les [H] utiles.
