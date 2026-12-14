@@ -1,5 +1,7 @@
 # KaraokeStaar — Utilisation
 
+Version alpha : lis d'abord les [limites connues](LIMITATIONS.md).
+
 ## En bref
 
 `<données>` désigne ton dossier de données, défini dans `config/local.toml` (par défaut `~/KaraokeStaar`).
@@ -30,8 +32,8 @@ Lance-les depuis `le dossier du projet`, avec `karaoke.cmd` ou `.venv\Scripts\ka
 | `karaoke run "dossier" --versions "original,-2,+3"` | produit plusieurs tonalités |
 | `karaoke apercu "chanson.mp3" --versions "original,-3"` | extraits de 20 s pour choisir une tonalité |
 | `karaoke apercu ... --debut 75 --duree 15` | extrait à partir de 1 min 15 s |
-| `karaoke modeles` | télécharge les modèles (déjà fait ; seule commande qui accède à Internet) |
-| `karaoke verifier` | vérifie sans réseau FFmpeg, le GPU, les dossiers, la présence de chaque modèle requis (option `--langues fr,vi`) et l'intégrité des poids de séparation ; ne charge aucun modèle |
+| `karaoke modeles` | télécharge les modèles (à faire une fois ; seule commande prévue pour accéder à Internet) |
+| `karaoke verifier` | vérifie, sans rien télécharger, FFmpeg, le GPU, les dossiers, la présence de chaque modèle requis (option `--langues fr,vi`) et l'intégrité des poids de séparation ; ne charge aucun modèle |
 
 **Reprise :** si un traitement est interrompu (Ctrl+C, coupure), relance la même commande. Les étapes déjà terminées ne sont pas refaites.
 

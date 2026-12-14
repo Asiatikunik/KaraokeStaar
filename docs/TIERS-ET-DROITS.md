@@ -71,5 +71,5 @@ Conséquences :
 1. ~~Choisir la licence du code~~ : MIT, décidé le 13/12/2026.
 2. ~~Ajouter le fichier LICENSE, signé Duy DANG~~ : fait ; `pyproject.toml` déclare `license = "MIT"`.
 3. ~~Remplacer les chemins personnels~~ : fait. `config/default.toml` est neutre, et les chemins de la machine sont dans `config/local.toml`, non versionné.
-4. Passer un scanner de secrets (ex. gitleaks) et vérifier qu'aucun audio, modèle ou paroles n'est suivi par git.
+4. ~~Passer un scanner de secrets et vérifier qu'aucun audio, modèle ou paroles n'est suivi par git~~ : fait avec Gitleaks 8.30.1 sur tout l'historique le 14/12/2026, aucune détection.
 5. Relire ce document et lever les [H] utiles.

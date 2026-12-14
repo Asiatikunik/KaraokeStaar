@@ -12,7 +12,7 @@ Réglage de campagne, dans `config/local.toml` : `[separation] choeurs = false`.
 | 2 | Skyfall — Maître Gims | `fr` (défaut) | à confirmer : s'agit-il bien du titre de Maître Gims, et non de la chanson d'Adele ? |
 | 3 | Closer — The Chainsmokers | `en` | choisir la version : l'original avec Halsey (2016) est conseillé ; éviter remix, live et version radio différente |
 | 4 | Le Géant de papier / Lạc Mất Mùa Xuân | `fr` + montage `vi` | la référence est l'enregistrement français ; les paroles vietnamiennes sont écrites ligne pour ligne en face |
-| 5 | Chansons choisies par ta mère | `vi` probable | modèle d'alignement vietnamien déjà téléchargé et prêt |
+| 5 | Chansons choisies par un proche | `vi` probable | modèle d'alignement vietnamien déjà téléchargé et prêt |
 
 ## Procédure (la plus simple possible)
 
@@ -45,7 +45,7 @@ Les paroles sont protégées : elles restent dans ton dossier d'entrée et ne so
   Si l'adaptation vietnamienne ne suit pas exactement le découpage français, aligne les lignes à la main avant de lancer.
 
 ### 5. Lancer
-Double-clique sur `Convertir le dossier entree.cmd` ; compte environ 4 à 5 min par chanson.
+Double-clique sur `Convertir le dossier entree.cmd` ; la durée varie fortement selon la machine et la chanson.
 
 ### 6. Vérifier et corriger
 1. Lis le résumé : les échecs et les « à vérifier » y figurent, avec des horaires.
@@ -80,4 +80,4 @@ Double-clique sur `Convertir le dossier entree.cmd` ; compte environ 4 à 5 min 
 | Whisper invente du texte sur les passages sans voix | transcription fausse | filtre en place ; fournir les paroles reste la meilleure solution |
 | Séparation des chœurs fiable sur certaines chansons seulement | voix principale qui fuit dans les « chœurs » | chœurs désactivés pour la campagne |
 | Montage multilingue : répartition des mots par syllabes approximative | mots vietnamiens un peu décalés | correction dans `… [FR-VI].sync.json` |
-| GPU qui ralentit en chauffant (80 °C) | traitement plus long | aucun ; reste sous l'objectif de 10 min |
+| GPU qui ralentit en chauffant (80 °C) | traitement parfois nettement plus long | aucun |

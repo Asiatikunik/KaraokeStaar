@@ -1,8 +1,8 @@
 # Dossier pour audit indépendant (Codex)
 
 **Projet** : KaraokeStaar v0.1, auteur Duy DANG. Générateur local de vidéos karaoké.
-**État** : commits locaux uniquement, **aucun push**. Le dépôt distant `Asiatikunik/KaraokeStaar` est privé et vide.
-**Demande** : contre-vérification. Le premier audit (13/12/2026) a rendu un NO-GO sur `7b14cd7f04df39fb86bd31cad448593c05717b38`. Le candidat à contrôler est le commit qui contient cette version du document.
+**Document historique** : brief de contre-vérification du candidat `ca6f148`, rédigé avant l'alpha. État actuel : [limites connues](LIMITATIONS.md) et [backlog](BACKLOG-ALPHA.md).
+**Demande** : contre-vérification. Le premier audit (13/12/2026) a rendu un NO-GO sur `7b14cd7f04df39fb86bd31cad448593c05717b38`. Le candidat contrôlé était `ca6f148`.
 
 ## 1. Corrections à contrôler (`git diff 7b14cd7..HEAD`)
 

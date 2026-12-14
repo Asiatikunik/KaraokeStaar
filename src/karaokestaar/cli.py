@@ -70,7 +70,7 @@ def cmd_apercu(args) -> int:
 
 
 def cmd_modeles(args) -> int:
-    """Télécharge une fois pour toutes les modèles gratuits (seule commande qui utilise le réseau)."""
+    """Télécharge une fois pour toutes les modèles gratuits (seule commande prévue pour utiliser le réseau)."""
     cfg = config.charger(args.config)
     config.preparer_environnement(cfg, hors_ligne=False)
     configurer_journal(cfg, False)
@@ -99,7 +99,7 @@ def cmd_modeles(args) -> int:
 
 
 def cmd_verifier(args) -> int:
-    """Contrôle l'installation SANS réseau et sans charger de modèle.
+    """Contrôle l'installation sous le garde hors ligne, sans charger de modèle.
 
     Vérifié : FFmpeg (filtres), GPU, dossiers ; pour chaque modèle requis par la
     configuration (séparation, chœurs, Whisper, VAD, alignement par langue, NLTK) :

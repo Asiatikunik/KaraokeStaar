@@ -2,6 +2,7 @@
 # Tes chemins personnels vont dans config/local.toml (non versionné), voir config/local.example.toml.
 # Chaque chanson peut surcharger une partie de ces réglages avec un fichier
 # <nom>.toml placé à côté du fichier audio (voir docs/UTILISATION.md).
+# Exception : garder un seul [chemins].modeles par lot (voir docs/LIMITATIONS.md).
 
 [chemins]
 # « ~ » = dossier personnel. À personnaliser dans config/local.toml.
@@ -13,7 +14,7 @@ ffmpeg  = ""                         # dossier contenant ffmpeg ; vide = FFmpeg 
 
 [general]
 langue = "fr"            # langue des paroles (fr, en, ...)
-hors_ligne = true        # aucun accès réseau pendant 'karaoke run' (modèles préparés par 'karaoke modeles')
+hors_ligne = true        # garde réseau Python pendant le traitement, partiel : pas un pare-feu (docs/LIMITATIONS.md)
 
 [separation]
 # Passe 1 : morceau -> instrumentale + toutes les voix (BS-RoFormer, meilleur score public)
@@ -24,7 +25,7 @@ modele_choeurs = "mel_band_roformer_karaoke_gabox.ckpt"
 # Au-delà de cette part de la voix classée en chœurs, la séparation est jugée douteuse
 # et les chœurs sont coupés par sécurité (voir [mixage] forcer_choeurs).
 seuil_choeurs = 0.5
-segment_size = 256       # baisser (ex. 128) si la mémoire GPU manque
+segment_size = 256       # demandé à audio-separator ; le baisser ne garantit pas moins de mémoire GPU
 # Calcul en demi-précision (float16) : 2,2x plus rapide sur la RTX 2070, écart mesuré
 # de 76 dB avec le calcul float32 (inaudible). Mettre false en cas de souci.
 demi_precision = true

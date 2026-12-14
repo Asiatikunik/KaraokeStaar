@@ -36,6 +36,8 @@ mélange (volumes, assistance vocale) ─► transposition éventuelle (Rubber B
 
 ## Mesures
 
+Observations de l'auteur sur une seule machine, **sans engagement de durée**. Des passages ultérieurs ont été nettement plus lents (séparation d'environ 200 à 1 440 s par morceau), sans cause établie.
+
 | Mesure | Résultat |
 |---|---|
 | Séparation passe 1 (fp16) | environ 0,6 à 0,75 × la durée du morceau (bridage thermique du GPU à 80 °C observé) |
@@ -43,7 +45,7 @@ mélange (volumes, assistance vocale) ─► transposition éventuelle (Rubber B
 | Transcription Whisper large-v3 | 17 à 70 s par morceau |
 | Alignement | 2 à 15 s |
 | Rendu 1080p NVENC | environ 25 à 35 s par vidéo de 3 à 4 min |
-| Chanson de 3 min 30 (deux passes, transcription, rendu) | environ 5 à 6 min, dans l'objectif de 10 min |
+| Chanson de 3 min 30 (deux passes, transcription, rendu) | environ 5 à 6 min observées le 13/12, non garanties |
 | Changement de volume, correction des horaires ou d'un réglage | rendu seul, environ 30 s |
 | Aperçu (2 tonalités × 20 s) | 18 s |
 | Pic de mémoire GPU (tout le système, dont environ 2 Go pour Windows et les applications) | 5,3 à 8,1 Go ; Whisper est le plus gourmand |

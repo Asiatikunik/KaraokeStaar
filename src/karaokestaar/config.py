@@ -66,8 +66,9 @@ def preparer_environnement(cfg: dict, hors_ligne: bool | None = None) -> None:
 
     - Tous les caches de modèles vont dans [chemins].modeles.
     - Télémétrie désactivée (pyannote, Hugging Face).
-    - Mode hors ligne : Hugging Face en local seulement ; les autres accès réseau sont
-      refusés par outils.interdire_reseau pendant le traitement (voir pipeline.traiter).
+    - Mode hors ligne : Hugging Face en local seulement ; certains autres appels réseau faits
+      depuis Python sont refusés par outils.interdire_reseau pendant le traitement
+      (voir pipeline.traiter). Ce n'est pas un pare-feu.
     """
     modeles = Path(cfg["chemins"]["modeles"])
     for sous in ("hf", "torch", "nltk", "separation"):

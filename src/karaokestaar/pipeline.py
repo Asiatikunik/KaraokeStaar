@@ -672,7 +672,7 @@ def traiter(chansons: list[Chanson], cfg: dict, apercu: tuple[float, float] | No
                 p.liberer()
 
     try:
-        # Hors ligne : toute tentative réseau pendant le lot lève AccesReseauRefuse.
+        # Hors ligne : les appels couverts par le garde lèvent AccesReseauRefuse (pas un pare-feu).
         with garde_reseau(cfg):
             try:
                 executer_etape(chansons, "preparation", lambda c: etape_preparer(c, cfg), stats)

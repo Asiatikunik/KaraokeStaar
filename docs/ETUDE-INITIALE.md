@@ -1,6 +1,7 @@
 # KARAOKE AI — Étude initiale et plan MVP
 
 Date : 13 décembre 2026. Statut : proposition, rien n'est installé ni implémenté.
+**Document historique** : ses objectifs ne sont ni des garanties ni des résultats. État réel : [limites connues](LIMITATIONS.md).
 Légende : **[V]** vérifié (machine ou source lue), **[H]** hypothèse à confirmer en phase 0.
 
 ---

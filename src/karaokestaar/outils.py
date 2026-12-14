@@ -85,7 +85,7 @@ def _est_local(hote) -> bool:
 
 @contextmanager
 def interdire_reseau():
-    """Refuse tout accès réseau non local le temps du bloc (réentrant)."""
+    """Refuse, le temps du bloc, les appels réseau non locaux couverts (réentrant)."""
     import socket
     if getattr(socket.getaddrinfo, "_karaoke_garde", False):
         yield
